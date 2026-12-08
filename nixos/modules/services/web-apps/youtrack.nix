@@ -81,7 +81,7 @@ in
       type = with lib.types; listOf str;
       description = ''
         General configuration parameters and other JVM options.
-        See <https://www.jetbrains.com/help/youtrack/server/2023.3/youtrack-java-start-parameters.html#general-parameters>
+        See <https://www.jetbrains.com/help/youtrack/server/youtrack-java-start-parameters.html#general-parameters>
         for more information.
       '';
       example = lib.literalExpression ''
@@ -117,7 +117,7 @@ in
       };
       description = ''
         Environmental configuration parameters, set imperatively. The values doesn't get removed, when removed in Nix.
-        See <https://www.jetbrains.com/help/youtrack/server/2023.3/youtrack-java-start-parameters.html#environmental-parameters>
+        See <https://www.jetbrains.com/help/youtrack/server/youtrack-java-start-parameters.html#environmental-parameters>
         for more information.
       '';
       example = lib.literalExpression ''
@@ -138,12 +138,12 @@ in
       let
         jvmoptions = pkgs.writeTextFile {
           name = "youtrack.jvmoptions";
-          text = (lib.concatStringsSep "\n" cfg.generalParameters);
+          text = ''
+            ${lib.concatStringsSep "\n" cfg.generalParameters}
+            ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: value: "-D${name}=${toString value}") cfg.environmentalParameters)}
+          '';
         };
 
-        package = cfg.package.override {
-          statePath = cfg.statePath;
-        };
       in
       {
         after = [ "network.target" ];
@@ -160,19 +160,19 @@ in
           fi
           mkdir -p ${cfg.statePath}/{backups,conf,data,logs,temp}
           ${pkgs.coreutils}/bin/ln -fs ${jvmoptions} ${cfg.statePath}/conf/youtrack.jvmoptions
-          ${package}/bin/youtrack configure ${
-            lib.concatStringsSep " " (
-              lib.mapAttrsToList (name: value: "--${name}=${toString value}") cfg.environmentalParameters
-            )
-          }
         '';
+
+        environment = {
+          JETBRAINS_YOUTRACK_HOME = cfg.statePath;
+        };
+
         serviceConfig = lib.mkMerge [
           {
             Type = "simple";
             User = "youtrack";
             Group = "youtrack";
             Restart = "on-failure";
-            ExecStart = "${package}/bin/youtrack run";
+            ExecStart = "${cfg.package}/bin/entrypoint";
           }
           (lib.mkIf (cfg.statePath == "/var/lib/youtrack") {
             StateDirectory = "youtrack";
